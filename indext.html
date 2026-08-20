@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>حسابات الزباين والفواتير</title>
+    <style>
+        body { font-family: Tahoma, sans-serif; background-color: #f4f4f9; padding: 15px; text-align: center; margin: 0; }
+        
+        .top-bar { display: flex; justify-content: center; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+        input[type="text"], input[type="number"] { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; text-align: right; }
+        .search-input { width: 100%; max-width: 350px; }
+        
+        button { background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 15px; transition: 0.2s; }
+        button:hover { opacity: 0.9; }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 20px; border-radius: 12px; width: 90%; max-width: 450px; text-align: right; box-shadow: 0 5px 20px rgba(0,0,0,0.3); position: relative; max-height: 90vh; overflow-y: auto; }
+        .modal-content input { display: block; width: 95%; margin: 10px 0; padding: 10px; }
+        
+        .screen { display: none; width: 100%; max-width: 600px; margin: 0 auto; background: white; padding: 15px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); text-align: right; box-sizing: border-box; }
+        .active-screen { display: block; }
+
+        .report-section { background: #e9ecef; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; }
+        .green-money { color: #28a745; font-weight: bold; font-size: 20px; display: none; }
+
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; margin: 8px 0; background: #f9f9f9; border: 1px solid #eee; border-radius: 6px; cursor: pointer; }
+        .customer-header { display: flex; justify-content: space-between; align-items: center; background: #343a40; color: white; padding: 15px; border-radius: 8px; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .bottom-actions { position: fixed; bottom: 0; left: 0; width: 100%; background: white; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); padding: 12px; display: flex; justify-content: center; gap: 15px; z-index: 100; box-sizing: border-box; }
+        .transaction-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; margin: 6px 0; background: #fff; border-bottom: 1px solid #eee; font-size: 15px; cursor: pointer; }
+
+        #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #28a745; color: white; padding: 10px 25px; border-radius: 25px; font-size: 16px; font-weight: bold; display: none; z-index: 3000; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+    </style>
+</head>
+<body>
+
+    <div id="toast">تم بنجاح ✅</div>
+
+    <!---------------- شاشة حسابات الزباين ---------------->
+    <div id="customers-screen" class="screen active-screen">
+        <h2 style="text-align: center; color: #333; margin-top: 5px;">👥 حسابات الزباين</h2>
+        
+        <div class="top-bar" style="flex-direction: column; gap: 10px;">
+            <input type="text" id="searchCustomerBox" class="search-input" placeholder="🔍 ابحث عن زبون..." onkeyup="filterCustomers()">
+            <div style="display: flex; gap: 10px; width: 100%; justify-content: center;">
+                <button onclick="openModal('customer-modal')" style="background: #28a745; flex: 1;">➕ إضافة زبون</button>
+                <button onclick="toggleMarketMoney()" style="background: #17a2b8; flex: 1;">📊 إجمالي السوق</button>
+            </div>
+        </div>
+
+        <div class="report-section">
+            <div>
+                <span>إجمالي المبلغ الموجود في السوق: </span>
+                <span id="market-total" class="green-money">0</span>
+            </div>
+        </div>
+
+        <div id="customers-list">جاري التحميل...</div>
+    </div>
+
+    <!---------------- شاشة تفاصيل الزبون ---------------->
+    <div id="customer-detail-screen" class="screen" style="padding-bottom: 80px;">
+        <button onclick="showScreen('customers-screen')" style="background: #6c757d; margin-bottom: 15px;">⬅️ رجوع للقائمة</button>
+
+        <div class="customer-header">
+            <div>
+                <h3 id="det-name" style="margin: 0; color: #fff;">اسم الزبون</h3>
+                <small id="det-phone" style="color: #ccc;">رقم التليفون</small>
+            </div>
+            <div style="text-align: left;">
+                <span style="font-size: 13px; color: #ccc; display: block;">الرصيد:</span>
+                <span id="det-balance" style="font-size: 20px; color: #28a745; font-weight: bold;">0</span> ج
+            </div>
+        </div>
+
+        <h4 style="text-align: right; border-bottom: 2px solid #ddd; padding-bottom: 5px;">سجل الحركات:</h4>
+        <div id="transactions-list" style="max-height: 320px; overflow-y: auto; text-align: right;">
+            <p style="text-align: center; color: #777;">جاري التحميل...</p>
+        </div>
+
+        <div class="bottom-actions">
+            <button onclick="openInvoiceModal()" style="background: #dc3545; flex: 1; padding: 12px; font-size: 16px; font-weight: bold;">🧾 فاتورة</button>
+            <button onclick="openWasilModal()" style="background: #28a745; flex: 1; padding: 12px; font-size: 16px; font-weight: bold;">🟢 واصل</button>
+        </div>
+    </div>
+
+    <!---------------- نافذة الفاتورة ---------------->
+    <div id="invoice-modal" class="modal">
+        <div class="modal-content">
+            <button onclick="closeModal('invoice-modal')" style="position:absolute; top:10px; left:15px; background:none; color:#dc3545; font-size:20px; border:none; cursor:pointer;">✕</button>
+            <h3 id="invoice-modal-title" style="text-align: center; margin-top:0;">🧾 فاتورة جديدة</h3>
+            
+            <div style="background: #f8f9fa; padding: 8px; border-radius: 6px; margin-bottom: 10px;">
+                <label style="font-size: 14px;"><b>بحث عن منتج:</b></label>
+                <input type="text" id="invSearchBox" placeholder="اكتب اسم المنتج..." onkeyup="filterInvoiceProducts()" style="width: 95%;">
+                
+                <div id="invProductsResults" style="max-height: 140px; overflow-y: auto; border: 1px solid #ddd; background: #fff; margin-top: 6px; padding: 4px; border-radius: 4px;">
+                    <p style="text-align: center; color: #777; font-size: 12px;">اكتب في البحث لعرض المنتجات</p>
+                </div>
+            </div>
+
+            <h4 style="margin: 8px 0 4px 0; font-size: 14px;">بنود الفاتورة:</h4>
+            <div id="invoice-items-list" style="max-height: 110px; overflow-y: auto; border: 1px solid #ddd; padding: 6px; margin-bottom: 10px; background: #fff; border-radius: 4px;">
+                <p style="text-align: center; color: #777; font-size: 13px;">لم يتم إضافة منتجات</p>
+            </div>
+
+            <div style="font-size: 16px; font-weight: bold; text-align: left; margin-bottom: 12px;">
+                الإجمالي: <span id="invoice-grand-total" style="color: #dc3545;">0</span> ج
+            </div>
+
+            <div style="display: flex; gap: 10px;">
+                <button id="saveInvoiceBtn" onclick="saveInvoice()" style="flex: 1; background: #28a745; padding: 10px;">حفظ</button>
+                <button onclick="closeModal('invoice-modal')" style="flex: 1; background: #6c757d; padding: 10px;">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!---------------- نافذة عرض تفاصيل الفاتورة ---------------->
+    <div id="view-invoice-modal" class="modal">
+        <div class="modal-content" style="width: 350px;">
+            <button onclick="closeModal('view-invoice-modal')" style="position:absolute; top:10px; left:15px; background:none; color:#dc3545; font-size:20px; border:none; cursor:pointer;">✕</button>
+            <h3 style="text-align: center; margin-top:0; font-size: 17px;">📦 تفاصيل المنتجات</h3>
+            <div id="view-invoice-items" style="max-height: 220px; overflow-y: auto; margin-top: 10px;"></div>
+        </div>
+    </div>
+
+    <!---------------- نافذة واصل ---------------->
+    <div id="wasil-modal" class="modal">
+        <div class="modal-content">
+            <button onclick="closeModal('wasil-modal')" style="position:absolute; top:10px; left:15px; background:none; color:#dc3545; font-size:20px; border:none; cursor:pointer;">✕</button>
+            <h3 id="wasil-modal-title" style="text-align: center; font-size: 18px;">🟢 واصل</h3>
+            <input type="number" id="wasilAmountInput" placeholder="المبلغ المدفوع...">
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button onclick="confirmWasil()" style="flex: 1; background: #28a745; padding: 10px;">تأكيد</button>
+                <button onclick="closeModal('wasil-modal')" style="flex: 1; background: #6c757d; padding: 10px;">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!---------------- نافذة إضافة زبون ---------------->
+    <div id="customer-modal" class="modal">
+        <div class="modal-content">
+            <button onclick="closeModal('customer-modal')" style="position:absolute; top:10px; left:15px; background:none; color:#dc3545; font-size:20px; border:none; cursor:pointer;">✕</button>
+            <h3 style="text-align: center; margin-top:0;">إضافة زبون جديد</h3>
+            <input type="text" id="cName" placeholder="اسم الزبون">
+            <input type="text" id="cPhone" placeholder="رقم التليفون">
+            <div style="text-align: center; margin-top: 15px;">
+                <button onclick="saveCustomer()">حفظ</button>
+                <button onclick="closeModal('customer-modal')" style="background: #6c757d;">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, getDocs, addDoc, doc, updateDoc, query, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+          apiKey: "AIzaSyDMzez4zOPibRweZnDUyyQjgWdPAMCv00",
+          authDomain: "ahmed-7b723.firebaseapp.com",
+          projectId: "ahmed-7b723",
+          storageBucket: "ahmed-7b723.firebasestorage.app",
+          messagingSenderId: "799168557842",
+          appId: "1:799168557842:web:8d528d4fa6ff01587039cb"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let allProducts = [];
+        let allCustomers = [];
+        let currentCustomerId = null;
+        let currentCustomerData = null;
+        let currentInvoiceItems = []; 
+        let editingInvoiceId = null; 
+        let customerTransactionsMap = {};
+
+        function showToast() {
+            const toast = document.getElementById("toast");
+            toast.style.display = "block";
+            setTimeout(() => { toast.style.display = "none"; }, 1800);
+        }
+
+        window.showScreen = function(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+            document.getElementById(screenId).classList.add('active-screen');
+            if(screenId === 'customers-screen') loadCustomers();
+        }
+
+        window.openModal = function(modalId) {
+            if(modalId === 'customer-modal') {
+                document.getElementById("cName").value = "";
+                document.getElementById("cPhone").value = "";
+            }
+            document.getElementById(modalId).style.display = "flex";
+        }
+        window.closeModal = function(modalId) { document.getElementById(modalId).style.display = "none"; }
+        window.toggleMarketMoney = function() {
+            const el = document.getElementById("market-total");
+            el.style.display = el.style.display === "inline" ? "none" : "inline";
+        }
+
+        window.saveCustomer = async function() {
+            const name = document.getElementById("cName").value;
+            const phone = document.getElementById("cPhone").value;
+            if(!name) return alert("اكتب اسم الزبون");
+            await addDoc(collection(db, "customers"), { name, phone, balance: 0 });
+            closeModal('customer-modal');
+            showToast();
+            loadCustomers();
+        }
+
+        async function loadCustomers() {
+            const querySnapshot = await getDocs(collection(db, "customers"));
+            allCustomers = [];
+            let totalMarket = 0;
+            querySnapshot.forEach((docSnap) => {
+                const c = docSnap.data();
+                c.id = docSnap.id;
+                allCustomers.push(c);
+                totalMarket += (parseFloat(c.balance) || 0);
+            });
+            displayCustomers(allCustomers);
+            document.getElementById("market-total").innerText = totalMarket.toFixed(2);
+        }
+
+        function displayCustomers(customers) {
+            let output = "";
+            customers.forEach((c) => {
+                output += `
+                    <div class="item-row" onclick="openCustomerDetail('${c.id}', '${c.name}', '${c.phone || ''}', ${c.balance || 0})">
+                        <span>👤 <b>${c.name}</b> (${c.phone || 'بدون رقم'})</span>
+                        <span style="color: #28a745; font-weight: bold;">الحساب: ${c.balance || 0} ج</span>
+                    </div>
+                `;
+            });
+            document.getElementById("customers-list").innerHTML = output || "لا توجد حسابات مسجلة";
+        }
+
+        window.filterCustomers = function() {
+            const keyword = document.getElementById("searchCustomerBox").value.toLowerCase();
+            const filtered = allCustomers.filter(c => c.name.toLowerCase().includes(keyword));
+            displayCustomers(filtered);
+        }
+
+        window.openCustomerDetail = async function(id, name, phone, balance) {
+            currentCustomerId = id;
+            currentCustomerData = { name, phone, balance };
+            document.getElementById("det-name").innerText = name;
+            document.getElementById("det-phone").innerText = "رقم التليفون: " + (phone || "غير محدد");
+            document.getElementById("det-balance").innerText = balance;
+            showScreen('customer-detail-screen');
+            loadTransactions(id);
+            await refreshProductsData();
+        }
+
+        async function refreshProductsData() {
+            const querySnapshot = await getDocs(collection(db, "المخزن"));
+            allProducts = [];
+            querySnapshot.forEach((docSnap) => {
+                const p = docSnap.data();
+                p.id = docSnap.id;
+                allProducts.push(p);
+            });
+        }
+
+        async function loadTransactions(customerId) {
+            const transContainer = document.getElementById("transactions-list");
+            transContainer.innerHTML = "<p style='text-align: center; color: #777;'>جاري التحميل...</p>";
+            customerTransactionsMap = {};
+            
+            try {
+                const querySnapshot = await getDocs(collection(db, "customers", customerId, "transactions"));
+                let output = "";
+                querySnapshot.forEach((docSnap) => {
+                    const t = docSnap.data();
+                    customerTransactionsMap[docSnap.id] = t;
+                    const isFatora = t.type === 'fatora';
+                    const color = isFatora ? '#dc3545' : '#28a745';
+                    const word = isFatora ? 'فاتورة' : 'واصل';
+                    
+                    output += `
+                        <div class="transaction-item" onclick="${isFatora ? `viewInvoiceDetails('${docSnap.id}')` : ''}">
+                            <span>📅 ${t.date} ${isFatora ? '<small style="color:#007bff; margin-right:5px;">(عرض)</small>' : ''}</span>
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="color: ${color}; font-weight: bold;">${word}: ${t.amount} ج</span>
+                                ${isFatora ? `<button onclick="event.stopPropagation(); openEditInvoiceModal('${docSnap.id}')" style="background:none; border:none; cursor:pointer; font-size:15px;" title="تعديل">✏️</button>` : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+                transContainer.innerHTML = output || "<p style='text-align: center; color: #777;'>لا توجد حركات مسجلة</p>";
+            } catch (error) {
+                transContainer.innerHTML = "<p style='text-align: center; color: #dc3545;'>خطأ في التحميل</p>";
+            }
+        }
+
+        window.viewInvoiceDetails = function(transId) {
+            const t = customerTransactionsMap[transId];
+            if(!t || !t.items || t.items.length === 0) return alert("لا توجد منتجات مسجلة.");
+            let output = "", total = 0;
+            t.items.forEach(i => {
+                let currentSell = i.sellingPrice || i.price;
+                let sub = currentSell * i.qty;
+                total += sub;
+                output += `<div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #eee; font-size: 14px;"><span><b>${i.name}</b> (${i.qty}×${currentSell}ج)</span><span><b>${sub} ج</b></span></div>`;
+            });
+            output += `<div style="margin-top: 10px; text-align: left; font-size: 15px; font-weight: bold;">الإجمالي: <span style="color: #dc3545;">${total} ج</span></div>`;
+            document.getElementById("view-invoice-items").innerHTML = output;
+            document.getElementById("view-invoice-modal").style.display = "flex";
+        }
+
+        window.openInvoiceModal = async function() {
+            editingInvoiceId = null;
+            currentInvoiceItems = [];
+            document.getElementById("invoice-modal-title").innerText = "🧾 فاتورة جديدة";
+            document.getElementById("saveInvoiceBtn").innerText = "حفظ";
+            document.getElementById("invSearchBox").value = "";
+            document.getElementById("invProductsResults").innerHTML = '<p style="text-align: center; color: #777; font-size: 12px;">اكتب في البحث لعرض المنتجات</p>';
+            renderInvoiceItems();
+            await refreshProductsData();
+            document.getElementById("invoice-modal").style.display = "flex";
+        }
+
+        window.openEditInvoiceModal = async function(transId) {
+            const t = customerTransactionsMap[transId];
+            if(!t) return;
+            editingInvoiceId = transId;
+            currentInvoiceItems = t.items ? JSON.parse(JSON.stringify(t.items)) : [];
+            currentInvoiceItems.forEach(i => { if(!i.sellingPrice) i.sellingPrice = i.price; });
+
+            document.getElementById("invoice-modal-title").innerText = "✏️ تعديل الفاتورة";
+            document.getElementById("saveInvoiceBtn").innerText = "تحديث";
+            document.getElementById("invSearchBox").value = "";
+            document.getElementById("invProductsResults").innerHTML = '<p style="text-align: center; color: #777; font-size: 12px;">اكتب في البحث لعرض المنتجات</p>';
+            renderInvoiceItems();
+            await refreshProductsData();
+            document.getElementById("invoice-modal").style.display = "flex";
+        }
+
+        window.filterInvoiceProducts = function() {
+            const keyword = document.getElementById("invSearchBox").value.toLowerCase();
+            const resultsContainer = document.getElementById("invProductsResults");
+            if(!keyword) {
+                resultsContainer.innerHTML = '<p style="text-align: center; color: #777; font-size: 12px;">اكتب في البحث لعرض المنتجات</p>';
+                return;
+            }
+            const filtered = allProducts.filter(p => p.name.toLowerCase().includes(keyword));
+            if(filtered.length === 0) {
+                resultsContainer.innerHTML = '<p style="text-align: center; color: #777; font-size: 12px;">لا توجد نتائج</p>';
+                return;
+            }
+            let output = "";
+            filtered.forEach(p => {
+                output += `
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 6px 0; font-size: 13px;">
+                        <span><b>${p.name}</b> (متاح: ${p.quantity})</span>
+                        <div style="display: flex; gap: 4px; align-items: center;">
+                            <input type="number" id="price_${p.id}" value="" placeholder="سعر البيع" style="width: 75px; padding: 4px; text-align: center; margin: 0;" title="سعر البيع">
+                            <input type="number" id="qty_${p.id}" value="1" min="1" style="width: 45px; padding: 4px; text-align: center; margin: 0;" title="الكمية">
+                            <button onclick="addSelectedProductToInvoice('${p.id}')" style="padding: 4px 8px; background: #007bff; font-size: 12px;">➕</button>
+                        </div>
+                    </div>
+                `;
+            });
+            resultsContainer.innerHTML = output;
+        }
+
+        window.addSelectedProductToInvoice = function(productId) {
+            const sellingPrice = parseFloat(document.getElementById(`price_${productId}`).value);
+            const qty = parseFloat(document.getElementById(`qty_${productId}`).value);
+
+            if(isNaN(sellingPrice) || sellingPrice <= 0) return alert("برجاء إدخال سعر بيع صحيح");
+            if(isNaN(qty) || qty <= 0) return alert("أدخل كمية صحيحة");
+
+            const product = allProducts.find(p => p.id === productId);
+            if(!product) return;
+            if(qty > product.quantity) return alert(`الكمية المتاحة (${product.quantity}) غير كافية!`);
+
+            const existing = currentInvoiceItems.find(i => i.productId === productId);
+            if(existing) {
+                if(existing.qty + qty > product.quantity) return alert("الكمية تتخطى المتاح بالمخزن!");
+                existing.qty += qty;
+                existing.sellingPrice = sellingPrice;
+            } else {
+                currentInvoiceItems.push({ productId: product.id, name: product.name, purchasePrice: product.price, sellingPrice: sellingPrice, qty: qty });
+            }
+            renderInvoiceItems();
+            showToast();
+        }
+
+        function renderInvoiceItems() {
+            const container = document.getElementById("invoice-items-list");
+            let grandTotal = 0;
+            if(currentInvoiceItems.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #777; font-size: 13px;">لم يتم إضافة منتجات</p>';
+                document.getElementById("invoice-grand-total").innerText = "0";
+                return;
+            }
+            let output = "";
+            currentInvoiceItems.forEach((item, index) => {
+                let currentSell = item.sellingPrice || item.price;
+                let sub = currentSell * item.qty;
+                grandTotal += sub;
+                output += `
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #eee; padding: 4px 0; font-size: 13px;">
+                        <span><b>${item.name}</b> (${item.qty}×${currentSell}ج)</span>
+                        <span><b>${sub} ج</b> <button onclick="removeInvoiceItem(${index})" style="background:none; color:red; border:none; cursor:pointer;">🗑️</button></span>
+                    </div>
+                `;
+            });
+            container.innerHTML = output;
+            document.getElementById("invoice-grand-total").innerText = grandTotal.toFixed(2);
+        }
+
+        window.removeInvoiceItem = function(index) {
+            currentInvoiceItems.splice(index, 1);
+            renderInvoiceItems();
+        }
+
+        window.saveInvoice = async function() {
+            if(currentInvoiceItems.length === 0) return alert("أضف منتج واحد على الأقل");
+            let grandTotal = currentInvoiceItems.reduce((sum, item) => sum + ((item.sellingPrice || item.price) * item.qty), 0);
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('ar-EG') + ' - ' + now.toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'});
+
+            try {
+                if(editingInvoiceId) {
+                    const oldTransRef = doc(db, "customers", currentCustomerId, "transactions", editingInvoiceId);
+                    const oldTransSnap = await getDoc(oldTransRef);
+                    if(oldTransSnap.exists()) {
+                        const oldData = oldTransSnap.data();
+                        if(oldData.items) {
+                            for(let oldItem of oldData.items) {
+                                const pRef = doc(db, "المخزن", oldItem.productId);
+                                const pSnap = await getDoc(pRef);
+                                if(pSnap.exists()) {
+                                    let pData = pSnap.data();
+                                    let oldSell = oldItem.sellingPrice || oldItem.price;
+                                    let oldProfitItem = (oldSell - pData.price) * oldItem.qty;
+                                    await updateDoc(pRef, { 
+                                        quantity: pData.quantity + oldItem.qty,
+                                        profit: Math.max(0, (pData.profit || 0) - oldProfitItem)
+                                    });
+                                }
+                            }
+                        }
+                        currentCustomerData.balance -= oldData.amount;
+                    }
+                    await updateDoc(oldTransRef, { amount: grandTotal, items: currentInvoiceItems, date: dateStr + " (معدلة)" });
+                } else {
+                    await addDoc(collection(db, "customers", currentCustomerId, "transactions"), { type: 'fatora', amount: grandTotal, items: currentInvoiceItems, date: dateStr });
+                }
+
+                let newBalance = currentCustomerData.balance + grandTotal;
+                await updateDoc(doc(db, "customers", currentCustomerId), { balance: newBalance });
+
+                for(let item of currentInvoiceItems) {
+                    const prodRef = doc(db, "المخزن", item.productId);
+                    const freshSnap = await getDoc(prodRef);
+                    if(freshSnap.exists()) {
+                        let pData = freshSnap.data();
+                        let itemProfit = (item.sellingPrice - pData.price) * item.qty;
+                        await updateDoc(prodRef, { 
+                            quantity: pData.quantity - item.qty,
+                            profit: (pData.profit || 0) + itemProfit
+                        });
+                    }
+                }
+
+                currentCustomerData.balance = newBalance;
+                document.getElementById("det-balance").innerText = newBalance;
+                closeModal('invoice-modal');
+                loadTransactions(currentCustomerId);
+                showToast();
+            } catch (error) {
+                alert("حدث خطأ، حاول مرة أخرى");
+            }
+        }
+
+        window.openWasilModal = function() {
+            document.getElementById("wasilAmountInput").value = "";
+            document.getElementById("wasil-modal-title").innerHTML = `🟢 واصل: <b style="color:#007bff;">${currentCustomerData.name}</b>`;
+            document.getElementById("wasil-modal").style.display = "flex";
+            document.getElementById("wasilAmountInput.focus")?.();
+        }
+
+        window.confirmWasil = async function() {
+            let amount = parseFloat(document.getElementById("wasilAmountInput").value);
+            if(isNaN(amount) || amount <= 0) return alert("أدخل مبلغ صحيح");
+            let newBalance = currentCustomerData.balance - amount;
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('ar-EG') + ' - ' + now.toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'});
+
+            try {
+                await addDoc(collection(db, "customers", currentCustomerId, "transactions"), { type: 'wasil', amount: amount, date: dateStr });
+                await updateDoc(doc(db, "customers", currentCustomerId), { balance: newBalance });
+                currentCustomerData.balance = newBalance;
+                document.getElementById("det-balance").innerText = newBalance;
+                closeModal('wasil-modal');
+                loadTransactions(currentCustomerId);
+                showToast(); 
+            } catch (error) {
+                alert("حدث خطأ");
+            }
+        }
+
+        loadCustomers();
+    </script>
+</body>
+</html>
